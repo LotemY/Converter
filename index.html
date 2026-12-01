@@ -64,6 +64,17 @@ select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid 
   transition:transform .25s}
 .swap:active{transform:rotate(180deg)}
 .result{font-size:34px;font-weight:650;word-break:break-all;font-variant-numeric:tabular-nums;min-height:46px}
+.resrow{display:flex;align-items:center;gap:12px}
+.resrow .result{flex:1}
+.copy{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;height:44px;padding:0 11px;
+  border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--accent);font:inherit;font-size:14px;font-weight:600;cursor:pointer;
+  transition:border-color .15s,background .15s}
+.copy:hover{border-color:var(--accent)}
+.copy svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.copy .ic-done,.copy .copytxt{display:none}
+.copy.done{background:var(--accent);border-color:var(--accent);color:#1b1408}
+.copy.done .ic-copy{display:none}.copy.done .ic-done,.copy.done .copytxt{display:inline}
+.copy[disabled]{opacity:.4;cursor:default}
 .rate{font-size:14px;color:var(--muted);margin-top:4px}
 .status{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;
   font-size:13px;color:var(--muted);background:var(--chip);border-radius:12px;padding:10px 12px}
@@ -121,7 +132,14 @@ h2{font-size:15px;margin:24px 4px 8px;color:var(--muted);font-weight:600}
     <div class="mid"><hr><button class="swap" id="swap" aria-label="Swap units">⇅</button><hr></div>
     <div class="row">
       <span class="lab">To</span>
-      <div class="result" id="out">—</div>
+      <div class="resrow">
+        <div class="result" id="out">—</div>
+        <button class="copy" id="copy" type="button" aria-label="Copy result" title="Copy result">
+          <svg class="ic-copy" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9"/></svg>
+          <svg class="ic-done" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+          <span class="copytxt">Copied</span>
+        </button>
+      </div>
       <select id="to" aria-label="To unit"></select>
     </div>
     <div class="rate" id="rateline"></div>
@@ -324,9 +342,13 @@ function render(){
   const v = parseAmount($('amt').value);
   $('alltitle').textContent = isCur ? 'Popular currencies' : 'All units';
   if(!u1 || !u2 || v===null){
-    $('out').textContent = '—'; $('rateline').textContent = ''; $('all').innerHTML = ''; return;
+    $('out').textContent = '—'; $('rateline').textContent = ''; $('all').innerHTML = '';
+    lastValue = null; $('copy').disabled = true; return;
   }
-  $('out').textContent = fmt(convert(u1,u2,v), isCur) + (isCur ? ' ' + u2.id : '');
+  const res = convert(u1,u2,v);
+  $('out').textContent = fmt(res, isCur) + (isCur ? ' ' + u2.id : '');
+  lastValue = isFinite(res) ? fmt(res, isCur).replace(/,/g,'') : null;
+  $('copy').disabled = lastValue===null;
   $('rateline').textContent = (cat.id==='temp'||cat.id==='fuel') ? '' :
     `1 ${isCur?u1.id:u1.name} = ${fmt(convert(u1,u2,1), isCur)} ${isCur?u2.id:u2.name}`;
   const shown = isCur ? POPULAR.filter(c=>rates.rates[c]!=null && c!==u1.id).map(c=>list.find(u=>u.id===c)) : list.filter(u=>u!==u1);
@@ -346,6 +368,27 @@ $('from').addEventListener('change', render);
 $('to').addEventListener('change', render);
 $('swap').addEventListener('click', ()=>{ const a=$('from').value; $('from').value=$('to').value; $('to').value=a; render(); });
 $('refresh').addEventListener('click', ()=>updateRates(true));
+
+// Copy result: plain number (no thousands commas) so it pastes cleanly into calculators and spreadsheets
+let lastValue = null, copyTimer = null;
+function legacyCopy(text){
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.setAttribute('readonly',''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
+  document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+  let ok = false; try{ ok = document.execCommand('copy'); }catch(e){}
+  ta.remove(); return ok;
+}
+$('copy').addEventListener('click', async ()=>{
+  if(lastValue===null) return;
+  const text = lastValue;
+  let ok = false;
+  try{ if(navigator.clipboard && window.isSecureContext){ await navigator.clipboard.writeText(text); ok = true; } }catch(e){}
+  if(!ok) ok = legacyCopy(text);
+  const b = $('copy');
+  b.querySelector('.copytxt').textContent = ok ? 'Copied' : 'Failed';
+  b.classList.add('done'); clearTimeout(copyTimer);
+  copyTimer = setTimeout(()=>b.classList.remove('done'), 1500);
+});
 $('all').addEventListener('click', e=>{ const li=e.target.closest('li'); if(li){ $('to').value=li.dataset.u; render(); window.scrollTo({top:0,behavior:'smooth'}); }});
 $('amt').addEventListener('focus', e=>e.target.select());
 window.addEventListener('online', ()=>{ renderStatus(); updateRates(false); });
